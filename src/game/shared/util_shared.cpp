@@ -4,6 +4,8 @@
 //
 //=============================================================================//
 
+#include "../server/ai_basenpc.h"
+#include "../server/baseentity.h"
 #include "cbase.h"
 #include "mathlib/mathlib.h"
 #include "util_shared.h"
@@ -196,7 +198,7 @@ QAngle SharedRandomAngle( const char *sharedname, float minVal, float maxVal, in
 // Shared client/server trace filter code
 //
 //-----------------------------------------------------------------------------
-bool PassServerEntityFilter( const IHandleEntity *pTouch, const IHandleEntity *pPass ) 
+bool PassServerEntityFilter( IHandleEntity *pTouch, IHandleEntity *pPass ) 
 {
 	if ( !pPass )
 		return true;
@@ -204,8 +206,8 @@ bool PassServerEntityFilter( const IHandleEntity *pTouch, const IHandleEntity *p
 	if ( pTouch == pPass )
 		return false;
 
-	const CBaseEntity *pEntTouch = EntityFromEntityHandle( pTouch );
-	const CBaseEntity *pEntPass = EntityFromEntityHandle( pPass );
+	CBaseEntity *pEntTouch = EntityFromEntityHandle( pTouch );
+	CBaseEntity *pEntPass = EntityFromEntityHandle( pPass );
 	if ( !pEntTouch || !pEntPass )
 		return true;
 
@@ -233,6 +235,67 @@ bool PassServerEntityFilter( const IHandleEntity *pTouch, const IHandleEntity *p
 		return false;
 
 /////
+
+	if ( pEntTouch && pEntPass )
+	{
+		CBaseEntity *pBall = NULL;
+		CBaseEntity *pOtherEntity = NULL; // 2 entities participating in the collision
+
+		if ( FClassnameIs( pEntTouch, "prop_combine_ball" ) )
+		{
+			pBall = pEntTouch;
+			pOtherEntity = pEntPass;
+		}
+		else if ( FClassnameIs( pEntPass, "prop_combine_ball" ) )
+		{
+			pBall = pEntPass;
+			pOtherEntity = pEntTouch;
+		}
+
+		if ( pBall && pOtherEntity )
+		{
+			CBaseEntity *pOwner = pBall->GetOwnerEntity();
+
+			// Pass through players if fired by players or allied NPCs
+			if ( pOtherEntity->IsPlayer() )
+			{
+				if ( pOwner )
+				{
+					if ( pOwner->IsPlayer() )
+						return false;
+
+					if ( pOwner->IsNPC() )
+					{
+						CAI_BaseNPC *pOwnerNPC = pOwner->MyNPCPointer();
+						if ( pOwnerNPC && ( pOwnerNPC->IRelationType( pOtherEntity ) == D_LI) )
+							return false;
+					}
+				}
+			}
+
+			// Pass through allied NPCs (checks relationship to the ball's owner, be it NPC or player)
+			if ( pOtherEntity->IsNPC() )
+			{
+				CAI_BaseNPC *pNPC = pOtherEntity->MyNPCPointer();
+
+				// If thrown/fired by the hit NPC's ally, pass through the hit NPC
+				if ( pOwner )
+				{
+					if ( pNPC && ( pNPC->IRelationType( pOwner ) == D_LI) )
+						return false;
+				}
+				/* SINGLEPLAYER ONLY
+				// Fallback: check disposition toward the local/first player
+				else
+				{
+					CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+					if ( pPlayer && pNPC->IRelationType( (CBaseEntity *) pPlayer ) == D_LI )
+						return false;
+				}
+				*/
+			}
+		}
+	}
 
 	return true;
 }

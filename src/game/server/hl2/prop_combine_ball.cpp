@@ -825,11 +825,19 @@ void CPropCombineBall::SetBallAsLaunched( void )
 }
 
 //-----------------------------------------------------------------------------
-// Lighten the mass so it's zippy toget to the gun
+// Lighten the mass so it's zippy to get to the gun
 //-----------------------------------------------------------------------------
 void CPropCombineBall::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGunPickup_t reason )
 {
 	CDefaultPlayerPickupVPhysics::OnPhysGunPickup( pPhysGunUser, reason );
+
+    SetOwnerEntity( pPhysGunUser );
+    CollisionRulesChanged();
+
+    if ( VPhysicsGetObject() )
+    {
+        VPhysicsGetObject()->RecheckCollisionFilter();
+    }
 
 	if ( m_nMaxBounces == -1 )
 	{
@@ -939,6 +947,17 @@ void CPropCombineBall::SetPlayerLaunched( CBasePlayer *pOwner )
 void CPropCombineBall::OnPhysGunDrop( CBasePlayer *pPhysGunUser, PhysGunDrop_t Reason )
 {
 	CDefaultPlayerPickupVPhysics::OnPhysGunDrop( pPhysGunUser, Reason );
+
+    // Transfer ownership to the player who punted or dropped the ball
+    SetOwnerEntity( pPhysGunUser );
+
+    // Force Source and VPhysics to re-evaluate PassServerEntityFilter immediately
+    CollisionRulesChanged();
+
+    if ( VPhysicsGetObject() )
+    {
+        VPhysicsGetObject()->RecheckCollisionFilter();
+    }
 
 	SetState( STATE_THROWN );
 	WhizSoundThink();
@@ -1655,6 +1674,31 @@ void CPropCombineBall::VPhysicsCollision( int index, gamevcollisionevent_t *pEve
 			CBaseEntity *pHitEntity = pEvent->pEntities[!index];
 			if ( pHitEntity && IsHittableEntity( pHitEntity ) )
 			{
+				CBaseEntity *pOwner = GetOwnerEntity();
+				if (pOwner)
+				{
+					if (pOwner->IsPlayer())
+					{
+						if (pHitEntity->IsPlayer())
+							return;
+
+					}
+
+					if ( pHitEntity->IsNPC() )
+					{
+						CAI_BaseNPC *pNPC = pHitEntity->MyNPCPointer();
+
+						if ( pNPC && pOwner && pNPC->IRelationType( pOwner ) == D_LI )
+							return;
+						//Singleplayer
+						/*CBaseEntity *pRef = ( pOwner && pOwner->IsPlayer() ) ? pOwner : UTIL_GetLocalPlayer();
+
+						if ( pNPC && pRef && pNPC->IRelationType( pRef ) == D_LI )
+							return;
+						*/
+					}
+
+				}
 				OnHitEntity( pHitEntity, flSpeed, index, pEvent );
 			}
 
